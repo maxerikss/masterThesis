@@ -20,7 +20,7 @@ plt.rc('text.latex', preamble=r'\usepackage{amssymb,amsmath,amsfonts,amsthm}')
 plt.rcParams['text.usetex'] = USE_LATEX
 
 ## QuTiP operators (these do not depend on the physical parameters)
-N = 35 # size of cavity Hilbert space (was 20).
+N = 22 # size of cavity Hilbert space (was 20).
 # The Liouvillian has dimension (4N)^2 x (4N)^2. With method='eig' it is diagonalized once per parameter point, which
 # costs ~(4N)^6 in time and ~(4N)^4 in memory (N=12: seconds, N=16: ~2 min, N=20: many minutes and a few GB).
 # The default method='sparse' avoids this and is much less sensitive to N. In both cases use the smallest N that the
@@ -1260,15 +1260,15 @@ params = {
     "omega_s": 2,    # frequency of the outer qubit
     "omega_d": 0,    # frequency of the drive
 
-    "beta": 4,    # coherent drive amplitude
+    "beta": 1,    # coherent drive amplitude
 
-    "g": 8,          # light-matter coupling strength between the cavity and inner qubit
-    "gd": 16,         # coupling strength between inner and outer qubit
+    "g": 2,          # light-matter coupling strength between the cavity and inner qubit
+    "gd": 4,         # coupling strength between inner and outer qubit
 
     "theta_q": 0.2,  # mixing angle of the inner qubit
     "theta_s": 0.0,  # mixing angle of the outer qubit
 
-    "kappac": 0.5,   # cavity coupling rate to the transmission line
+    "kappac": 0.8,   # cavity coupling rate to the transmission line
     "kappa": 1,      # total cavity decay rate
 
     "Gamma_1s": 0.1,    # relaxation rate of inner qubit
@@ -1291,10 +1291,10 @@ if __name__ == '__main__':   # the guard is needed for nJobs > 1 on Windows/macO
     #calculateFullPlot(params, rho0='ground', sweep=['omegad', -10, 10, 100], tMax=15, tRes=60)
 
     # SNR(tau) at one point; phi='auto' optimizes the homodyne phase (use phi=0 to reproduce a fixed phase)
-    #calculateSNRPlot(params, sweep=['none'], phi='auto', tMax=20, tRes=100)
+    calculateSNRPlot(params, sweep=['none'], phi='auto', tMax=40, tRes=100)
 
     # 1D sweep: where is the measurement time shortest as a function of the drive frequency?
-    calculateSNRPlot(params, sweep=['kappac', 0, 1, 25], tMax=10, tRes=100, nJobs=4)
+    #calculateSNRPlot(params, sweep=['omegad', -50, 50, 101], tMax=10, tRes=100, nJobs=4)
 
     # 2D sweep: any key of `params` can be swept, e.g. drive frequency and the qubit-qubit coupling
     #calculateSNRPlot(params, sweep=['g', 0.5, 10, 20], sweep2=['gd', 8, 15, 20], tMax=10, tRes=50, nJobs=4)
@@ -1304,12 +1304,18 @@ if __name__ == '__main__':   # the guard is needed for nJobs > 1 on Windows/macO
     #compareWithQutip(params, phi=1.57, tMax=20, tRes=100)
 
     endTime = time.time()
-    print("Finished.")
     timeDifference = endTime - startTime
     minutes = timeDifference // 60
     seconds = timeDifference % 60
+    print("Finished.")
     print(f"Time taken: {int(minutes)} m {int(seconds)} s")
 
     # density = calculateSteadyState(params, sweep=['omegad', -10, 10, 250])
     # calculateMeasurementRate(density, params)
     # calculateReflectionCompare(density, params)
+
+
+
+## Look at :
+## Early Time behavior
+## No rotating wave approximation

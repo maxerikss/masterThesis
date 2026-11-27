@@ -136,3 +136,14 @@ From \textcite{Clerk:2010} we know that the measurement rate is bound by the mea
     \Gamma_{\phi, \text{meas}}^\tau = \frac{\kappa}{2} \abs{\expval{a}_\text{e}^\text{ss} - \expval{a}_\text{g}^\text{ss}}^2,
 \end{equation}
 where the subscript e/g denotes if the external qubit is in the excited or ground state, while ss denotes that it is the steady state \cite{Blais:2021}. Thus, we have an upper bound on the measurement.
+
+\subsection{Next Steps}
+
+\begin{itemize}
+    \item Investigate how the initial state of the detector affects the early time behaviour. Guess: If we start the detector in the steady state we see the $\sqrt{\tau}$ behaviour and no transients. This should be done mainly in the weak drive regime.
+    \item Plot the time evolution for the system. Probability of finding the system in the excited or ground state. What happens with the signal when the system reaches a steady state.
+    \item What timescales does the problem have? Run simulations for longer times to identify interesting areas.
+    \item Plot signal and noise separately as well. Probably as functions of $\tau$
+    \item Plot $P$(e/g) for the detector as well, possible the coherence as well. Trace out the system and look at the detector only.
+    \item Remove a lot of the parameters and understand the most important ones. Then successively add more parameters to understand their effect.
+\end{itemize}
