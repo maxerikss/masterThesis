@@ -5,6 +5,7 @@ import qutip as qt
 import scipy.linalg as la
 import scipy.sparse as sparse
 from scipy.sparse.linalg import expm_multiply, spsolve
+from scipy.special import gammaln
 from matplotlib import pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
@@ -624,7 +625,149 @@ def expectationM(tau, expectA, phi, params):
 # by both initial states of the outer qubit.
 
 
-INIT_STATES = ('vacuum', 'steady', 'qubit_excited')
+# ---- Initial states of the detector (cavity + inner qubit); the outer qubit always starts in |g> or |e> --------------
+# A preset is a dict with either
+#     cavity: ('fock', n) | ('coherent', alpha) | ('thermal', nbar) | ('superposition', {n: amplitude})
+#     qubit:  'g' | 'e' | 'mixed' | ('bloch', theta, phi)        |psi> = cos(theta/2)|e> + exp(i phi) sin(theta/2)|g>
+#                                                                (theta = 0: |e>, theta = pi: |g>, theta = pi/2: equator)
+# (a product state), or a joint, possibly entangled, pure state
+#     ket:    {(n, 's'): amplitude}   n = Fock number, s = 'g' or 'e'  (amplitudes are normalized automatically)
+# Any such dict can be passed directly as `init` (add 'label' for the legends). Two more states depend on the outer-qubit
+# state and are handled separately: 'steady' and 'coherent_steady'.
+INIT_PRESETS = {
+    'vacuum':               dict(cavity=('fock', 0), qubit='g',
+                                 doc='empty cavity, inner qubit in |g>'),
+    'qubit_excited':        dict(cavity=('fock', 0), qubit='e',
+                                 doc='empty cavity, inner qubit in |e>'),
+    'qubit_plus':           dict(cavity=('fock', 0), qubit=('bloch', np.pi / 2, 0.0),
+                                 doc='empty cavity, inner qubit in (|e>+|g>)/sqrt2 (sigma_x = +1)'),
+    'qubit_plus_i':         dict(cavity=('fock', 0), qubit=('bloch', np.pi / 2, np.pi / 2),
+                                 doc='empty cavity, inner qubit in (|e>+i|g>)/sqrt2 (sigma_y = +1)'),
+    'qubit_mixed':          dict(cavity=('fock', 0), qubit='mixed',
+                                 doc='empty cavity, inner qubit maximally mixed (no coherence)'),
+    'cavity_fock1':         dict(cavity=('fock', 1), qubit='g',
+                                 doc='one photon in the cavity, inner qubit in |g>'),
+    'cavity_superposition': dict(cavity=('superposition', {0: 1.0, 1: 1.0}), qubit='g',
+                                 doc='cavity in (|0>+|1>)/sqrt2, inner qubit in |g>'),
+    'cavity_coherent':      dict(cavity=('coherent', 1.0), qubit='g',
+                                 doc='cavity in the coherent state |alpha = 1>, inner qubit in |g>'),
+    'cavity_thermal':       dict(cavity=('thermal', 0.5), qubit='g',
+                                 doc='cavity in a thermal state with nbar = 0.5, inner qubit in |g>'),
+    'jc_plus':              dict(ket={(0, 'e'): 1.0, (1, 'g'): 1.0},
+                                 doc='entangled (|0,e>+|1,g>)/sqrt2: one excitation shared by qubit and cavity'),
+    'jc_minus':             dict(ket={(0, 'e'): 1.0, (1, 'g'): -1.0},
+                                 doc='entangled (|0,e>-|1,g>)/sqrt2'),
+}
+INIT_SPECIAL = {
+    'steady':          "steady state of the detector for that outer-qubit state (see detectorSteadyState)",
+    'coherent_steady': "cavity in the coherent state with the steady-state amplitude <a> of that outer-qubit state, "
+                       "inner qubit in |g> (the cavity is 'pre-filled', the qubit is not)",
+}
+INIT_STATES = tuple(INIT_PRESETS) + tuple(INIT_SPECIAL)
+# Named groups for compareInitialStates(params, inits='qubit'), ...
+INIT_GROUPS = {
+    'basic':     ('vacuum', 'steady', 'qubit_excited'),
+    'qubit':     ('vacuum', 'qubit_excited', 'qubit_plus', 'qubit_plus_i', 'qubit_mixed', 'steady'),
+    'cavity':    ('vacuum', 'cavity_fock1', 'cavity_superposition', 'cavity_coherent', 'cavity_thermal',
+                  'coherent_steady', 'steady'),
+    'entangled': ('vacuum', 'jc_plus', 'jc_minus', 'steady'),
+}
+
+
+def _initLabel(init):
+    """Legend text of an initial-state specification (a name or a dict)."""
+    return str(init.get('label', 'custom')) if isinstance(init, dict) else str(init)
+
+
+def _cavityDensity(spec, Nc):
+    """Density matrix (Nc x Nc) of a cavity state spec, see INIT_PRESETS."""
+    kind = spec[0]
+    n = np.arange(Nc)
+    if kind in ('fock', 'coherent', 'superposition'):
+        psi = np.zeros(Nc, dtype=complex)
+        if kind == 'fock':
+            if spec[1] >= Nc:
+                raise ValueError(f"Fock state {spec[1]} does not fit in Ncav = {Nc}")
+            psi[spec[1]] = 1.0
+        elif kind == 'coherent':
+            alpha = complex(spec[1])
+            if alpha == 0:
+                psi[0] = 1.0
+            else:       # amplitudes alpha^n / sqrt(n!) written with logs, so that large truncations do not overflow
+                psi = np.exp(n * np.log(abs(alpha)) - 0.5 * gammaln(n + 1) + 1j * n * np.angle(alpha))
+        else:
+            for k, amp in spec[1].items():
+                if k >= Nc:
+                    raise ValueError(f"Fock state {k} does not fit in Ncav = {Nc}")
+                psi[k] = amp
+        psi = psi / np.linalg.norm(psi)
+        rho = np.outer(psi, psi.conj())
+    elif kind == 'thermal':
+        w = (spec[1] / (1.0 + spec[1])) ** n
+        rho = np.diag(w / w.sum()).astype(complex)
+    else:
+        raise ValueError(f"unknown cavity state {spec}; use ('fock', n), ('coherent', alpha), ('thermal', nbar) "
+                         f"or ('superposition', {{n: amplitude}})")
+    if rho[-1, -1].real > 1e-6:
+        warnings.warn(f"The initial cavity state has population {rho[-1, -1].real:.1e} in the top Fock level "
+                      f"(Ncav = {Nc}): it is truncated, increase Ncav.")
+    return rho
+
+
+def _qubitDensity(spec):
+    """Density matrix (2 x 2, basis |e>, |g>) of an inner-qubit state spec, see INIT_PRESETS."""
+    if isinstance(spec, str):
+        if spec == 'g':
+            psi = np.array([0, 1], dtype=complex)
+        elif spec == 'e':
+            psi = np.array([1, 0], dtype=complex)
+        elif spec == 'mixed':
+            return np.eye(2, dtype=complex) / 2
+        else:
+            raise ValueError(f"unknown qubit state '{spec}'; use 'g', 'e', 'mixed' or ('bloch', theta, phi)")
+    elif spec[0] == 'bloch':
+        psi = np.array([np.cos(spec[1] / 2), np.exp(1j * spec[2]) * np.sin(spec[1] / 2)], dtype=complex)
+    else:
+        raise ValueError(f"unknown qubit state {spec}")
+    return np.outer(psi, psi.conj())
+
+
+def _specDensity(spec, Nc):
+    """Detector density matrix (2Nc x 2Nc, order cavity x inner qubit) from a preset-style dict."""
+    if 'ket' in spec:
+        psi = np.zeros(2 * Nc, dtype=complex)
+        for (k, s), amp in spec['ket'].items():
+            if k >= Nc or s not in ('g', 'e'):
+                raise ValueError(f"bad component {(k, s)} of the joint state (need n < Ncav = {Nc} and s = 'g' or 'e')")
+            psi[2 * k + (0 if s == 'e' else 1)] = amp           # basis index 0 = |e>, 1 = |g>
+        psi = psi / np.linalg.norm(psi)
+        return np.outer(psi, psi.conj())
+    if 'cavity' in spec and 'qubit' in spec:
+        return np.kron(_cavityDensity(spec['cavity'], Nc), _qubitDensity(spec['qubit']))
+    raise ValueError("an initial-state dict needs either 'ket' or both 'cavity' and 'qubit'")
+
+
+def detectorStates(p, init, ops):
+    """[detector state for outer qubit |g>, for outer qubit |e>] (ndarrays, cavity x inner qubit); see initialStates."""
+    Nc = ops.N
+    if isinstance(init, dict):
+        det = _specDensity(init, Nc)
+        return [det, det]
+    if init == 'steady':
+        return [detectorSteadyState(p, -1, ops), detectorSteadyState(p, +1, ops)]
+    if init == 'coherent_steady':
+        dets = []
+        for tzValue in (-1, +1):
+            rho_ss = detectorSteadyState(p, tzValue, ops)
+            alpha = np.trace(ops.aRed.full() @ rho_ss)
+            dets.append(_specDensity(dict(cavity=('coherent', alpha), qubit='g'), Nc))
+        return dets
+    if init in INIT_PRESETS:
+        det = _specDensity(INIT_PRESETS[init], Nc)
+        return [det, det]
+    raise ValueError(f"init must be one of {INIT_STATES} or a dict (see INIT_PRESETS), got {init}")
+
+
 
 
 def initialDensityMatrix(rho0, Ncav=None):
@@ -674,26 +817,32 @@ def detectorSteadyState(p, tzValue, ops):
 def initialStates(p, init, ops):
     """
     Initial density matrices [outer qubit ground, outer qubit excited] (ndarrays on cavity x inner x outer).
-    The outer qubit always starts in the eigenstate tz = -1 / +1. The detector (cavity + inner qubit) starts in
+    The outer qubit always starts in the eigenstate tz = -1 / +1 (that is what the SNR distinguishes); the detector
+    (cavity + inner qubit) starts in `init`:
 
-        'vacuum'         empty cavity, inner qubit in its ground state (the default of the older code)
-        'qubit_excited'  empty cavity, inner qubit excited
-        'steady'         the steady state of the detector for that outer-qubit state, see detectorSteadyState
-                         (the weak-drive expectation: no transients, SNR ~ sqrt(tau) from the start)
+        'vacuum'               empty cavity, inner qubit in |g>   (the default)
+        'qubit_excited'        empty cavity, inner qubit in |e>
+        'qubit_plus'           empty cavity, inner qubit in (|e>+|g>)/sqrt2
+        'qubit_plus_i'         empty cavity, inner qubit in (|e>+i|g>)/sqrt2
+        'qubit_mixed'          empty cavity, inner qubit maximally mixed
+        'cavity_fock1'         |1> in the cavity, inner qubit in |g>
+        'cavity_superposition' (|0>+|1>)/sqrt2 in the cavity, inner qubit in |g>
+        'cavity_coherent'      coherent state |alpha = 1>, inner qubit in |g>
+        'cavity_thermal'       thermal state with nbar = 0.5, inner qubit in |g>
+        'jc_plus', 'jc_minus'  entangled (|0,e> +- |1,g>)/sqrt2
+        'steady'               steady state of the detector for that outer-qubit state (no transients at weak drive)
+        'coherent_steady'      cavity in the coherent state with the steady-state amplitude, inner qubit in |g>
+        dict                   custom state, e.g. dict(label='alpha=2, qubit +', cavity=('coherent', 2.0),
+                               qubit=('bloch', np.pi/2, 0)) or dict(label='bell', ket={(0, 'e'): 1, (1, 'g'): 1j})
+                               (see INIT_PRESETS)
     """
-    Nc = ops.N
+    dets = detectorStates(p, init, ops)
     outer = [np.diag([0, 1]).astype(complex), np.diag([1, 0]).astype(complex)]     # |g><g| (tz=-1), |e><e| (tz=+1)
-    if init == 'vacuum':
-        det = qt.ket2dm(qt.tensor(qt.basis(Nc, 0), qt.basis(2, 1))).full()
-        dets = [det, det]
-    elif init == 'qubit_excited':
-        det = qt.ket2dm(qt.tensor(qt.basis(Nc, 0), qt.basis(2, 0))).full()
-        dets = [det, det]
-    elif init == 'steady':
-        dets = [detectorSteadyState(p, -1, ops), detectorSteadyState(p, +1, ops)]
-    else:
-        raise ValueError(f"init must be one of {INIT_STATES}, got {init}")
-    return [np.kron(dets[j], outer[j]) for j in range(2)]
+    states = [np.kron(dets[j], outer[j]) for j in range(2)]
+    for r in states:
+        if abs(np.trace(r) - 1) > 1e-9 or np.abs(r - r.conj().T).max() > 1e-9:
+            raise ValueError("the initial state is not a valid density matrix (trace 1, Hermitian)")
+    return states
 
 
 def buildLiouvillian(H, c_ops, dense=False):
@@ -885,7 +1034,8 @@ def regressionData(params, tMax, tRes, warn=True, method='sparse', init='vacuum'
                 memory. Preferred for sweeps.
             'eig': diagonalization of the dense Liouvillian (quantum regression as sums of exponentials).
                 Same results (agreement ~1e-10), but ~(4N)^6 in time and ~(4N)^4 in memory per parameter point.
-        init (str): initial state of the detector, see initialStates: 'vacuum' (default), 'steady', 'qubit_excited'.
+        init (str or dict): initial state of the detector, see initialStates / INIT_STATES: 'vacuum' (default), 'steady',
+            'qubit_excited', superpositions such as 'qubit_plus', 'jc_plus', ... or a custom dict.
         Ncav (int or None): cavity truncation (default: the global N). Weak drive needs only a few levels.
         noise (bool): False skips the two-time correlators (n x n arrays), which makes long runs cheap and light on memory.
             The noise is then pure shot noise, sigma^2 = tau, and Iaa / Iada / Caa / Cada are None.
@@ -1081,7 +1231,7 @@ def calculateSNR(params, phi, tMax, tRes, phiRes=64, returnInfo=False, warn=True
         returnInfo (bool): also return the info dict (phi, tauM, snrMax, signal and noise arrays, ...).
         warn (bool): emit warnings for a too small Fock space or inaccurate numerics.
         method (str): 'sparse' (default, fast) or 'eig' (diagonalization), see regressionData.
-        init (str): initial state of the detector: 'vacuum' (default), 'steady' or 'qubit_excited'.
+        init (str or dict): initial state of the detector, see initialStates ('vacuum' (default), 'steady', superpositions, ...).
         Ncav (int or None): cavity truncation (default: global N).
 
     Returns:
@@ -1442,7 +1592,7 @@ def runCase(params, label=None, init='vacuum', tMax=10, tRes=200, phi='auto', ph
     data = regressionData(p, tMax, tRes, warn=warn, method=method, init=init, Ncav=Ncav, noise=noise, dynamics=dynamics)
     snr, info = snrFromData(p, data, phi=phi, phiRes=phiRes)
     case = dict(info)
-    case.update(label=label if label is not None else f"init = {init}", params=p, init=init, Ncav=data['Ncav'],
+    case.update(label=label if label is not None else f"init = {_initLabel(init)}", params=p, init=init, Ncav=data['Ncav'],
                 tMax=tMax, tList=data['tList'], snr=snr, aExp=data['aExp'], dynamics=data['dynamics'])
     case['earlyExponent'] = earlyExponent(case['tList'], snr)
     case['tSettleRate'] = settlingTime(case['tList'], case['rate'])
@@ -1452,7 +1602,7 @@ def runCase(params, label=None, init='vacuum', tMax=10, tRes=200, phi='auto', ph
 def printCaseSummary(case):
     """One-paragraph numerical summary of a case."""
     tm = case['tauM']
-    print(f"[{case['label']}] init={case['init']}  phi={case['phi']:.3f}  "
+    print(f"[{case['label']}] init={_initLabel(case['init'])}  phi={case['phi']:.3f}  "
           f"tau_m={'never (increase tMax)' if not np.isfinite(tm) else f'{tm:.4g}'}  max SNR={case['snrMax']:.3g}  "
           f"early SNR ~ tau^{case['earlyExponent']:.2f}  signal-rate settles at t={case['tSettleRate']:.3g}"
           f"{'' if case['noiseIncluded'] else '  (shot noise only)'}")
@@ -1606,7 +1756,7 @@ def writeCases(filename, cases):
     with open(filename, 'w') as f:
         for c in cases:
             f.write(f"## {c['label']}\n")
-            f.write(f"init = {c['init']}, Ncav = {c['Ncav']}, tMax = {c['tMax']}, phi = {c['phi']:.4f}, "
+            f.write(f"init = {_initLabel(c['init'])}, Ncav = {c['Ncav']}, tMax = {c['tMax']}, phi = {c['phi']:.4f}, "
                     f"tau_m = {c['tauM']:.5g}, noise included = {c['noiseIncluded']}\n")
             for k in CASE_PARAM_ORDER:
                 if k in c['params']:
@@ -1659,18 +1809,42 @@ def compareCases(cases, panels=('snr', 'signal', 'noise'), name='comparison', xs
     return cases
 
 
+def _expandInits(inits):
+    """A group name ('basic', 'qubit', 'cavity', 'entangled'), one initial state (name or dict) or a list of them."""
+    if isinstance(inits, str):
+        return INIT_GROUPS[inits] if inits in INIT_GROUPS else (inits,)
+    if isinstance(inits, dict):
+        return (inits,)
+    return tuple(inits)
+
+
 def compareInitialStates(params, inits=('vacuum', 'steady'), beta=None, panels=('snr', 'exponent', 'signal', 'noise'),
-                         name='initialStates', **kw):
+                         name=None, **kw):
     """
     Bullet 1: how does the initial state of the detector change the early-time behaviour?
     Expectation (weak drive): starting in the steady state there are no transients, signal ~ tau and noise ~ sqrt(tau),
     i.e. SNR ~ sqrt(tau) (local exponent 0.5) from the beginning.
-    Parameters: beta (override the drive amplitude, e.g. 0.1 for weak drive); kw -> runCase (tMax, tRes, Ncav, ...).
+
+    Parameters:
+        inits: a list of initial states, or the name of a group in INIT_GROUPS:
+                 'basic'      vacuum, steady, qubit_excited
+                 'qubit'      vacuum, qubit_excited, qubit_plus, qubit_plus_i, qubit_mixed, steady
+                 'cavity'     vacuum, cavity_fock1, cavity_superposition, cavity_coherent, cavity_thermal,
+                              coherent_steady, steady
+                 'entangled'  vacuum, jc_plus, jc_minus, steady
+               Entries are names from INIT_STATES or dicts for custom states, e.g.
+                 dict(label='alpha=2, qubit +', cavity=('coherent', 2.0), qubit=('bloch', np.pi/2, 0.0))
+                 dict(label='|0,e>+i|1,g>', ket={(0, 'e'): 1, (1, 'g'): 1j})
+        beta: override the drive amplitude (e.g. 0.1 for weak drive).
+        name: file name (default 'initialStates', or 'initialStates_<group>' for a group).
+        kw -> runCase (tMax, tRes, Ncav, ...).
     """
+    group = inits if isinstance(inits, str) and inits in INIT_GROUPS else None
+    name = name or ('initialStates' if group is None else f'initialStates_{group}')
     p = dict(params)
     if beta is not None:
         p['beta'] = beta
-    cases = runCases(p, [dict(label=f"init = {i}", init=i) for i in inits], **kw)
+    cases = runCases(p, [dict(label=f"init = {_initLabel(i)}", init=i) for i in _expandInits(inits)], **kw)
     return compareCases(cases, panels=panels, name=name)
 
 
@@ -1765,9 +1939,8 @@ def plotTimeEvolution(params, inits=('vacuum',), tMax=60, tRes=400, name='timeEv
     Note: if S = 0 and Gamma_1t = 0 the outer qubit is conserved (P_e stays at 0 / 1); use theta_s != 0 or
     Gamma_1t > 0 to see it evolve.
     """
-    if isinstance(inits, str):
-        inits = (inits,)
-    cases = runCases(params, [dict(label=f"init = {i}", init=i) for i in inits], tMax=tMax, tRes=tRes, noise=noise,
+    inits = _expandInits(inits)
+    cases = runCases(params, [dict(label=f"init = {_initLabel(i)}", init=i) for i in inits], tMax=tMax, tRes=tRes, noise=noise,
                      dynamics=True, **kw)
     plotDynamicsGrid(cases, name=name, xscale=xscale)
     return cases
@@ -1776,7 +1949,7 @@ def plotTimeEvolution(params, inits=('vacuum',), tMax=60, tRes=400, name='timeEv
 def plotSignalNoise(params, init='vacuum', tMax=10, tRes=200, name='signalNoise',
                     panels=('means', 'signal', 'noise', 'snr'), xscale='linear', **kw):
     """Bullet 4: signal <M>_g, <M>_e, |Delta M| and noise sigma_g, sigma_e separately as functions of tau (plus the SNR)."""
-    case = runCase(params, label=f"init = {init}", init=init, tMax=tMax, tRes=tRes, dynamics=False, **kw)
+    case = runCase(params, label=f"init = {_initLabel(init)}", init=init, tMax=tMax, tRes=tRes, dynamics=False, **kw)
     printCaseSummary(case)
     compareCases(case, panels=panels, name=name, xscale=xscale)
     return case
@@ -1988,15 +2161,15 @@ params = {
     "omega_s": 2,    # frequency of the outer qubit
     "omega_d": 0,    # frequency of the drive
 
-    "beta": 1,    # coherent drive amplitude
+    "beta": 0.5,    # coherent drive amplitude
 
-    "g": 2,          # light-matter coupling strength between the cavity and inner qubit
-    "gd": 4,         # coupling strength between inner and outer qubit
+    "g": 20,          # light-matter coupling strength between the cavity and inner qubit
+    "gd": 40,         # coupling strength between inner and outer qubit
 
     "theta_q": 0.2,  # mixing angle of the inner qubit
     "theta_s": 0.0,  # mixing angle of the outer qubit
 
-    "kappac": 0.8,   # cavity coupling rate to the transmission line
+    "kappac": 1,   # cavity coupling rate to the transmission line
     "kappa": 1,      # total cavity decay rate
 
     "Gamma_1s": 0.1,    # relaxation rate of inner qubit
@@ -2019,58 +2192,74 @@ if __name__ == '__main__':   # the guard is needed for nJobs > 1 on Windows/macO
     # The v4 tools take Ncav (cavity truncation): weak drive needs very few photons, so Ncav = 6 is fast.
     # Use the DEFAULT params for a strong-drive run and `weak` for the weak-drive studies.
     RUN = dict(
-        timescales=True,       # bullet 3: Liouvillian spectrum, bare scales, suggested tMax and dt
-        initialStates=True,    # bullet 1: vacuum vs steady-state start of the detector
-        timeEvolution=True,    # bullets 2, 5: P(e/g), coherences, <n>, signal (long times)
-        signalNoise=True,      # bullet 4: signal and noise separately vs tau
-        driveStrength=True,    # compare weak -> strong drive (any parameter: see scanCases)
-        ladder=True,           # bullet 6: minimal model, then add ingredients one at a time
+        timescales=False,       # bullet 3: Liouvillian spectrum, bare scales, suggested tMax and dt
+        initialStates=False,    # bullet 1: vacuum vs steady-state start of the detector
+        initialStatesMore=False,  # bullet 1 (extra): superposition / mixed / coherent / entangled starts of the detector
+        timeEvolution=False,    # bullets 2, 5: P(e/g), coherences, <n>, signal (long times)
+        signalNoise=False,      # bullet 4: signal and noise separately vs tau
+        driveStrength=False,    # compare weak -> strong drive (any parameter: see scanCases)
+        ladder=False,           # bullet 6: minimal model, then add ingredients one at a time
         snrSingle=False,       # the old SNR(tau) plot (with shot-noise reference), now with init / Ncav
     )
     weak = dict(params, beta=0.1)
-    NC = 6
+    NC = 10
+    tMax = 20
+    tRes = 2000
 
     if RUN['timescales']:
-        ts = analyzeTimescales(weak, Ncav=NC)          # -> ts['suggestedTMax'], ts['suggestedTRes']
+        ts = analyzeTimescales(params, Ncav=NC)          # -> ts['suggestedTMax'], ts['suggestedTRes']
 
     if RUN['initialStates']:
-        compareInitialStates(weak, inits=('vacuum', 'steady', 'qubit_excited'), tMax=10, tRes=200, Ncav=NC)
+        compareInitialStates(params, inits=('vacuum', 'steady', 'qubit_excited'), tMax=tMax, tRes=tRes, Ncav=NC)
         # same on a log time axis to see the power laws:
         # cases = runCases(weak, [dict(label='vacuum', init='vacuum'), dict(label='steady', init='steady')],
         #                  tMax=10, tRes=400, Ncav=NC)
         # compareCases(cases, panels=('snr', 'exponent'), name='initialStatesLog', xscale='log')
 
+    if RUN['initialStatesMore']:
+        # groups of initial states, one figure each (see INIT_GROUPS): 'qubit', 'cavity', 'entangled'
+        for group in ('qubit', 'cavity', 'entangled'):
+            compareInitialStates(params, inits=group, tMax=tMax, tRes=tRes, Ncav=NC)
+        # custom states: any dict, see INIT_PRESETS. Mix names and dicts freely:
+        # compareInitialStates(params, inits=['vacuum', 'qubit_plus',
+        #                      dict(label='alpha=2 and qubit +', cavity=('coherent', 2.0), qubit=('bloch', np.pi/2, 0.0)),
+        #                      dict(label='|0,e>+i|1,g>', ket={(0, 'e'): 1, (1, 'g'): 1j})],
+        #                      tMax=tMax, tRes=tRes, Ncav=NC, name='initialStatesCustom')
+        # how the superposition evolves in time (populations, coherences, <n>, signal):
+        plotTimeEvolution(params, inits=('vacuum', 'qubit_plus', 'jc_plus'), tMax=tMax, tRes=tRes, Ncav=NC,
+                          name='timeEvolutionSuperpositions')
+
     if RUN['timeEvolution']:
         # long run without the correlators (cheap). Vacuum start vs steady-state start in one figure:
-        plotTimeEvolution(weak, inits=('vacuum', 'steady'), tMax=80, tRes=600, Ncav=NC, name='timeEvolution')
+        plotTimeEvolution(params, inits=('vacuum', 'steady'), tMax=tMax, tRes=tRes, Ncav=NC, name='timeEvolution')
         # With theta_s != 0 (flip-flop S) and Gamma_1t > 0 the outer qubit itself evolves, so P_e(t) of the
         # measured system is non-trivial:
-        mixed = dict(weak, theta_s=0.3, Gamma_1t=0.05)
-        plotTimeEvolution(mixed, inits=('vacuum',), tMax=80, tRes=600, Ncav=NC, name='timeEvolutionOuterDecay')
+        mixed = dict(params, theta_s=0.3, Gamma_1t=0.00)
+        plotTimeEvolution(mixed, inits=('vacuum',), tMax=tMax, tRes=tRes, Ncav=NC, name='timeEvolutionOuterDecay')
 
     if RUN['signalNoise']:
-        plotSignalNoise(weak, init='steady', tMax=10, tRes=200, Ncav=NC)
+        plotSignalNoise(params, init='steady', tMax=tMax, tRes=tRes, Ncav=NC)
 
     if RUN['driveStrength']:
-        cases = scanCases(params, 'beta', [0.05, 0.1, 0.3, 1.0], init='steady', tMax=10, tRes=200, Ncav=10)
+        cases = scanCases(params, 'beta', [0.05, 0.1, 0.3, 1.0], init='steady', tMax=tMax, tRes=tRes, Ncav=10)
         compareCases(cases, panels=('snr', 'signal', 'noise', 'photons'), name='driveStrength')
 
     if RUN['ladder']:
-        compareLadder(weak, init='steady', tMax=10, tRes=200, Ncav=NC)
+        compareLadder(params, init='steady', tMax=tMax, tRes=tRes, Ncav=NC)
 
     if RUN['snrSingle']:
         # SNR(tau) at one point; phi='auto' optimizes the homodyne phase (use phi=0 for a fixed phase)
-        calculateSNRPlot(weak, sweep=['none'], phi='auto', tMax=10, tRes=200, init='steady', Ncav=NC)
+        calculateSNRPlot(params, sweep=['none'], phi='auto', tMax=tMax, tRes=tRes, init='steady', Ncav=NC)
 
     # 1D sweep: where is the measurement time shortest as a function of the drive frequency?
-    #calculateSNRPlot(params, sweep=['omegad', -50, 50, 101], tMax=10, tRes=100, nJobs=4)
+    #calculateSNRPlot(params, sweep=['omegad', -50, 50, 101], tMax=tMax, tRes=tRes, nJobs=4)
 
     # 2D sweep: any key of `params` can be swept, e.g. drive frequency and the qubit-qubit coupling
-    #calculateSNRPlot(params, sweep=['g', 0.5, 10, 20], sweep2=['gd', 8, 15, 20], tMax=10, tRes=50, nJobs=4)
+    #calculateSNRPlot(params, sweep=['g', 0.5, 10, 20], sweep2=['gd', 8, 15, 20], tMax=tMax, tRes=tRes, nJobs=4)
     # logarithmic spacing: sweep=['beta', 0.1, 10, 30, 'log']
 
     # Check against the (slow) QuTiP implementation on a small grid:
-    #compareWithQutip(params, phi=1.57, tMax=20, tRes=100)
+    compareWithQutip(params, phi=1.57, tMax=20, tRes=100)
 
     endTime = time.time()
     timeDifference = endTime - startTime

@@ -1,0 +1,110 @@
+## minimal
+init = steady, Ncav = 20, tMax = 50, phi = 1.5708, tau_m = 25.446, noise included = True
+  omega_d = 0
+  omega_q = 0
+  omega_r = 0
+  omega_s = 2
+  beta = 0.5
+  g = 20
+  gd = 40
+  theta_q = 0.0
+  theta_s = 0.0
+  C = 1.0
+  S = 0.0
+  kappac = 1
+  kappa = 1
+  Gamma_1s = 0.0
+  Gamma_phis = 0.0
+  Gamma_2s = 0.0
+  Gamma_1t = 0.0
+  Gamma_phit = 0.0
+  Gamma_2t = 0.0
+
+## + inner dephasing
+init = steady, Ncav = 20, tMax = 50, phi = 1.5708, tau_m = 26.086, noise included = True
+  omega_d = 0
+  omega_q = 0
+  omega_r = 0
+  omega_s = 2
+  beta = 0.5
+  g = 20
+  gd = 40
+  theta_q = 0.0
+  theta_s = 0.0
+  C = 1.0
+  S = 0.0
+  kappac = 1
+  kappa = 1
+  Gamma_1s = 0.0
+  Gamma_phis = 0.2
+  Gamma_2s = 0.2
+  Gamma_1t = 0.0
+  Gamma_phit = 0.0
+  Gamma_2t = 0.0
+
+## + inner relaxation
+init = steady, Ncav = 20, tMax = 50, phi = 1.5708, tau_m = 25.7, noise included = True
+  omega_d = 0
+  omega_q = 0
+  omega_r = 0
+  omega_s = 2
+  beta = 0.5
+  g = 20
+  gd = 40
+  theta_q = 0.0
+  theta_s = 0.0
+  C = 1.0
+  S = 0.0
+  kappac = 1
+  kappa = 1
+  Gamma_1s = 0.1
+  Gamma_phis = 0.2
+  Gamma_2s = 0.25
+  Gamma_1t = 0.0
+  Gamma_phit = 0.0
+  Gamma_2t = 0.0
+
+## + outer dephasing
+init = steady, Ncav = 20, tMax = 50, phi = 1.5708, tau_m = 25.7, noise included = True
+  omega_d = 0
+  omega_q = 0
+  omega_r = 0
+  omega_s = 2
+  beta = 0.5
+  g = 20
+  gd = 40
+  theta_q = 0.0
+  theta_s = 0.0
+  C = 1.0
+  S = 0.0
+  kappac = 1
+  kappa = 1
+  Gamma_1s = 0.1
+  Gamma_phis = 0.2
+  Gamma_2s = 0.25
+  Gamma_1t = 0.0
+  Gamma_phit = 0.2
+  Gamma_2t = 0.2
+
+## + inner mixing theta_q
+init = steady, Ncav = 20, tMax = 50, phi = 1.5708, tau_m = 30.181, noise included = True
+  omega_d = 0
+  omega_q = 0
+  omega_r = 0
+  omega_s = 2
+  beta = 0.5
+  g = 20
+  gd = 40
+  theta_q = 0.2
+  theta_s = 0.0
+  C = 0.9210609940028851
+  S = 0.0
+  kappac = 1
+  kappa = 1
+  Gamma_1s = 0.1
+  Gamma_phis = 0.2
+  Gamma_2s = 0.25
+  Gamma_1t = 0.0
+  Gamma_phit = 0.2
+  Gamma_2t = 0.2
+

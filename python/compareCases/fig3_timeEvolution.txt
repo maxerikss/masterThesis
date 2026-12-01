@@ -1,0 +1,44 @@
+## init = vacuum
+init = vacuum, Ncav = 20, tMax = 50, phi = 1.5217, tau_m = inf, noise included = False
+  omega_d = 0
+  omega_q = 0
+  omega_r = 0
+  omega_s = 2
+  beta = 0.5
+  g = 20
+  gd = 40
+  theta_q = 0.2
+  theta_s = 0.3
+  C = 0.7601844418546907
+  S = 0.219882135986551
+  kappac = 1
+  kappa = 1
+  Gamma_1s = 0.1
+  Gamma_phis = 0.2
+  Gamma_2s = 0.25
+  Gamma_1t = 0.0
+  Gamma_phit = 0.2
+  Gamma_2t = 0.2
+
+## init = steady
+init = steady, Ncav = 20, tMax = 50, phi = 1.5217, tau_m = inf, noise included = False
+  omega_d = 0
+  omega_q = 0
+  omega_r = 0
+  omega_s = 2
+  beta = 0.5
+  g = 20
+  gd = 40
+  theta_q = 0.2
+  theta_s = 0.3
+  C = 0.7601844418546907
+  S = 0.219882135986551
+  kappac = 1
+  kappa = 1
+  Gamma_1s = 0.1
+  Gamma_phis = 0.2
+  Gamma_2s = 0.25
+  Gamma_1t = 0.0
+  Gamma_phit = 0.2
+  Gamma_2t = 0.2
+

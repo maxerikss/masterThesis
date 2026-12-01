@@ -1,5 +1,5 @@
 ## init = steady
-init = steady, Ncav = 6, tMax = 10, phi = 1.5708, tau_m = inf, noise included = True
+init = steady, Ncav = 10, tMax = 10, phi = 1.5708, tau_m = inf, noise included = True
   omega_d = 0
   omega_q = 0
   omega_r = 0
