@@ -1,0 +1,68 @@
+\section{Theory}
+This thesis will use $\hbar=1$ unless otherwise stated. 
+
+\subsection{Quantum Dot}
+A quantum dot (\acrshort{qd}) is a nanoscale semiconductor structure where electrons are confined in all three spatial dimensions \cite{Davies:1997}. The size of a \acrshort{qd} is of the scale that is comparable to the electron's de Broglie wavelength and the electrons become confined in a potential well, leading to discrete energy levels. The energy spectrum of a \acrshort{qd} resembles that of atoms, which is why \acrshort{qd}s are sometimes referred to as artificial atoms. The energy spectrum can be tuned by changing the size of the \acrshort{qd} or applying a gate voltage. The charging energy of a \acrshort{qd} is the energy required to add an electron to the \acrshort{qd}. If the thermal energy is lower than the charging energy, the \acrshort{qd} is in the Coulomb blockade regime, where electron tunnelling into it is highly suppressed, and the electron number is essentially fixed.
+
+\subsection{Double Quantum Dot}
+A double quantum dot (\acrshort{dqd}) is a system consisting of two quantum dots, separated by a tunnel barrier with tunnel coupling \gls{tc} \cite{Andersson:2026}. If operated in the Coulomb blockade regime, it is possible to use this system as a charge qubit. The excess electron can be in the left or right \acrshort{qd}, described by the site basis $\{\ket{L}, \ket{R}\}$. Defining
+\begin{equation}
+    \ket{0} = \ket{L} = \begin{pmatrix}
+        1 \\
+        0
+    \end{pmatrix}, \quad
+    \ket{1} = \ket{R} = \begin{pmatrix}
+        0 \\
+        1
+    \end{pmatrix},
+\end{equation}
+encodes the qubit in the charge state. The Hamiltonian of the \acrshort{dqd} in site basis is then written
+\begin{equation}
+    H = \varepsilon_L \ketbra{L}{L} + \varepsilon_R \ketbra{R}{R} - t_c (\ketbra{L}{R} + \ketbra{R}{L}) = \begin{pmatrix}
+        \varepsilon_L & -t_c \\
+        -t_c & \varepsilon_R
+    \end{pmatrix}.
+\end{equation}
+Defining the detuning as $\delta = \varepsilon_L - \varepsilon_R$ and the mixing angle as
+\begin{equation}
+    \theta = \arctan\frac{2 t_c}{\delta},
+\end{equation}
+the Hamiltonian can be diagonalized into the energy basis $\{\ket{g}, \ket{e}\}$. With the transition frequency defined as $\omega_{ge} = \sqrt{\delta^2 + 4 t_c^2}$, the Hamiltonian can be written in energy basis
+\begin{equation}
+    H = \frac{\omega_{ge}}{2}\sigma_z,
+\end{equation}
+where a constant term has been dropped since it does not affect the dynamics. The Pauli operators in energy basis are
+\begin{equation}
+    \sigma_z = \ketbra{e}{e} - \ketbra{g}{g}, \quad
+    \sigma_+ = \ketbra{e}{g}, \quad
+    \sigma_- = \ketbra{g}{e}.
+\end{equation}
+This allows the \acrshort{dqd} to be treated as a general two-level system (\acrshort{tls}) \cite{Nord:2026}.
+
+The site energies can be tuned by applying a gate voltage to each of the \acrshort{qd}s such that the transition frequency can be tuned. The tunnel coupling depends on the geometry of the \acrshort{dqd} and the height of the tunnel barrier, which can be tuned by applying a gate voltage to the barrier. It is therefore possible to tune the transition frequency of the \acrshort{dqd} and the mixing angle. In the limit $\delta = 0$ the transition frequency is $\omega_{ge} = 2 t_c$ and the \acrshort{dqd} is in an equal superposition of the site basis states, while in the other limit $\abs{\delta} \gg t_c$ the electron becomes localized in one of the \acrshort{qd}s. 
+
+\subsection{Microwave Resonator}
+A microwave resonator, or cavity, is a quantum harmonic oscillator (\acrshort{qho}) trapping electromagnetic waves in the microwave region. A resonator has, in general, several modes, but only a single-mode resonator will be considered here. The energy eigenstates of this mode are the Fock states $\ket{n}$ describing a single-mode resonator with $n$ photons. Using the Fock basis it is possible to define the bosonic annihilation and creation operators by
+\begin{equation}
+    a \ket{n} = \sqrt{n}\ket{n-1}, \quad \ad \ket{n} = \sqrt{n+1} \ket{n+1}.
+\end{equation}
+The operators have the commutation relation 
+\begin{equation}
+    [a, \ad] = 1.
+\end{equation}
+The number operator is defined by $N = \ad a$ and satisfies the property $N \ket{n} = n \ket{n}$. The Hamiltonian for a single-mode resonator is written as
+\begin{equation}
+    H = \omega_r \ad a,
+\end{equation}
+where $\omega_r$ is the resonance frequency, and the zero-point energy is dropped as it does not affect the dynamics of the system. With this Hamiltonian, the Fock states are eigenstates with eigenenergies $n \omega_r$. The resonator's electric field can couple to electric dipoles, like a \acrshort{dqd}'s charge dipole, via a light-matter coupling \gls{g}.
+
+\subsection{Jaynes-Cummings Hamiltonian}
+Consider a single-mode quantized field, which is the case for a single-mode resonator, interacting with a two-level system (\acrshort{tls}), for example a \acrshort{dqd}. Then, it is possible to write an interaction Hamiltonian as $H = g (\sigma_- + \sigma_+)(a + \ad)$, where $\sigma_- + \sigma_+$ is the dipole operator and $a + \ad$ is the field operator, and the interaction strength \gls{g} contains the dipole moment and field amplitude. By applying the rotating wave approximation (\acrshort{rwa}), the interaction becomes 
+\begin{equation}
+    H = g (\sigma_- \ad + \sigma_+ a).
+\end{equation}
+It is then possible to write the Jaynes-Cummings (\acrshort{jc}) Hamiltonian, by adding the energies of the \acrshort{tls} and the resonator, as
+\begin{equation}
+    H = \frac{\omega_{ge}}{2} \sigma_z + \omega_r \ad a + g (\sigma_- \ad + \sigma_+ a).
+\end{equation}
+Considering the detector setup used in this thesis, this Hamiltonian describes coherent interaction and energy exchange between the resonator and \acrshort{dqd}.
